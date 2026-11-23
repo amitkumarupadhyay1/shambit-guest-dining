@@ -12,10 +12,10 @@ export class GuestApiError extends Error {
   }
 }
 
-async function request<T>(
+async function guestResponse(
   endpoint: string,
   options: RequestInit = {},
-): Promise<T> {
+): Promise<Response> {
   const guestToken = useSessionStore.getState().guestToken;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -50,7 +50,11 @@ async function request<T>(
       fields,
     );
   }
-  return res.json();
+  return res;
+}
+
+async function request<T>(endpoint: string, options?: RequestInit): Promise<T> {
+  return (await guestResponse(endpoint, options)).json();
 }
 
 export interface GuestOrderItem {
@@ -66,7 +70,7 @@ export interface GuestQuote {
   tax_total: string;
   grand_total: string;
   final_bill_note: string;
-  taxes: Array<{ name: string; amount: string }>;
+  taxes: Array<{ name: string; rate: string; amount: string }>;
   items: Array<{ menu_item: number; unit_price: string; line_total: string }>;
 }
 
@@ -179,8 +183,8 @@ export const api = {
       body: JSON.stringify({ guest_token: guestToken }),
     }),
 
-  getBillSummary: () =>
-    request<BillSummary>("public/guest-dining/bill/summary/"),
+  getBillSummary: (signal?: AbortSignal) =>
+    request<BillSummary>("public/guest-dining/bill/summary/", { signal }),
 
   submitFeedback: (data: {
     food_rating: number;
@@ -193,8 +197,6 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
-  getBillDownloadUrl: () => {
-    const token = useSessionStore.getState().guestToken;
-    return `${API_BASE_URL}/restaurants/public/guest-dining/bill/download/?token=${encodeURIComponent(token ?? "")}`;
-  },
+  downloadBill: async () =>
+    (await guestResponse("public/guest-dining/bill/download/")).blob(),
 };

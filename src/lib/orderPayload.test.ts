@@ -149,8 +149,13 @@ it("keeps read requests tied to the current tab's room proof", async () => {
   localStorage.setItem("guest_token", "other-tab-room-proof");
   const request = vi
     .spyOn(globalThis, "fetch")
-    .mockResolvedValue(
+    .mockResolvedValueOnce(
       new Response(JSON.stringify({ session: null }), { status: 200 }),
+    )
+    .mockResolvedValueOnce(
+      new Response("%PDF", {
+        headers: { "Content-Type": "application/pdf" },
+      }),
     );
   await api.getSessionStatus();
   expect(
@@ -158,5 +163,9 @@ it("keeps read requests tied to the current tab's room proof", async () => {
       "X-Guest-Token"
     ],
   ).toBe("this-room-proof");
-  expect(api.getBillDownloadUrl()).toContain("this-room-proof");
+  expect((await api.downloadBill()).type).toBe("application/pdf");
+  expect(request.mock.calls[1][0]).toMatch(/\/bill\/download\/$/);
+  expect(request.mock.calls[1][1]?.headers).toMatchObject({
+    "X-Guest-Token": "this-room-proof",
+  });
 });

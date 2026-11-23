@@ -89,6 +89,9 @@ export default function TrackingPage() {
     }
   };
 
+  const canViewBill =
+    session && ["BILL_REQUESTED", "PAID", "CLOSED"].includes(session.status);
+
   const getStepIndex = (lifecycle: string) => {
     const index = PIPELINE.findIndex((step) => step.states.includes(lifecycle));
     return index >= 0 ? index : 0;
@@ -302,17 +305,19 @@ export default function TrackingPage() {
           </Button>
           <Button
             className="flex-1 py-4 text-base font-bold bg-slate-900 text-white hover:bg-slate-800 shadow-xl shadow-slate-900/20"
-            onClick={handleRequestBill}
+            onClick={
+              canViewBill ? () => router.push("/bill") : handleRequestBill
+            }
             loading={requestingBill}
             disabled={
-              requestingBill ||
-              !session ||
-              ["CLOSED", "PAID", "CANCELLED"].includes(session.status)
+              requestingBill || (!canViewBill && session?.status !== "OPEN")
             }
           >
-            {contextType === "ROOM_SERVICE"
-              ? "Request room bill"
-              : "Request bill"}
+            {canViewBill
+              ? "View bill"
+              : contextType === "ROOM_SERVICE"
+                ? "Request room bill"
+                : "Request bill"}
           </Button>
         </div>
       </div>

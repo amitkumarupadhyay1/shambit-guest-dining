@@ -125,20 +125,47 @@ export interface CartItem {
 }
 
 export interface BillSummary {
-  restaurant: { name: string; address: string; logo: string | null };
+  restaurant: {
+    name: string;
+    legal_name: string;
+    address: string;
+    gstin: string;
+    fssai_licence_number: string;
+    logo: string | null;
+  };
   table_number: string;
   session_id: number;
+  reference: string;
+  bill_number: string | null;
+  bill_type: string;
+  is_finalized: boolean;
+  statutory_note: string;
   items: {
+    id: number;
     name: string;
     variant: string | null;
+    sac_hsn?: string;
     quantity: number;
     unit_price: string;
     line_total: string;
   }[];
   subtotal: string;
+  discount_total: string;
+  extra_charge_total: string;
+  tip_total: string;
   taxes: { name: string; rate: string; amount: string }[];
   tax_total: string;
   grand_total: string;
+  amount_paid: string;
+  balance_due: string;
+  payment_settings: {
+    accept_cash: boolean;
+    accept_card: boolean;
+    accept_upi: boolean;
+    upi_id: string;
+    upi_merchant_name: string;
+  };
+  upi_payment: { uri: string; qr: string } | null;
   status: string;
   created_at: string | null;
 }

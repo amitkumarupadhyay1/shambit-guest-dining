@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useRef } from "react";
+import { useEffect, useMemo, useState, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
 import { useCartStore } from "@/stores/useCartStore";
@@ -30,18 +30,21 @@ export default function CheckoutPage() {
   const submitting = useRef(false);
 
   const [quoteFingerprint, setQuoteFingerprint] = useState("");
-  const fingerprint = JSON.stringify(orderPayload(items));
-  const quoteIsCurrent = quoteFingerprint === fingerprint;
+  const orderItems = useMemo(() => orderPayload(items), [items]);
+  const fingerprint = JSON.stringify([guestToken, quoteAttempt, orderItems]);
+  const reviewedQuote = quoteFingerprint === fingerprint ? quote : null;
 
   useEffect(() => {
-    if (!guestToken || items.length === 0) return;
+    if (!guestToken || orderItems.length === 0) return;
     let cancelled = false;
     api
-      .quoteOrder(guestToken, orderPayload(items))
+      .quoteOrder(guestToken, orderItems)
       .then((result) => {
         if (!cancelled) {
           setQuote(result);
-          setQuoteFingerprint(JSON.stringify(orderPayload(items)));
+          setQuoteFingerprint(fingerprint);
+          setAccessExpired(false);
+          setDuplicatePending(false);
           setError("");
         }
       })
@@ -62,29 +65,27 @@ export default function CheckoutPage() {
     return () => {
       cancelled = true;
     };
-  }, [guestToken, items, quoteAttempt]);
+  }, [guestToken, orderItems, fingerprint]);
 
   const handlePlaceOrder = async (confirmDuplicate = false) => {
     if (
       !guestToken ||
       !session ||
-      !quote ||
-      !quoteIsCurrent ||
+      !reviewedQuote ||
       submitting.current ||
-      items.length === 0
+      orderItems.length === 0
     )
       return;
     submitting.current = true;
     setLoading(true);
     setError("");
     try {
-      const payload = orderPayload(items);
       await api.placeOrder(
         guestToken,
-        pendingOrderKey(session.id, payload),
-        payload,
+        pendingOrderKey(session.id, orderItems),
+        orderItems,
         confirmDuplicate,
-        quote.quote_token,
+        reviewedQuote.quote_token,
       );
       clearPendingOrder(session.id);
       clearCart();
@@ -138,7 +139,7 @@ export default function CheckoutPage() {
 
   return (
     <PageTransition>
-      <div className="min-h-screen bg-slate-50 pb-[calc(8rem+env(safe-area-inset-bottom))]">
+      <div className="min-h-screen bg-slate-50 pb-[calc(8rem+env(safe-area-inset-bottom))] text-slate-900">
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-100 px-4 py-3 flex items-center gap-3">
           <button
             onClick={() => router.back()}
@@ -165,8 +166,8 @@ export default function CheckoutPage() {
                   className="flex justify-between gap-4 text-sm"
                   key={cartEntryKey(item)}
                 >
-                  <div>
-                    <p className="font-semibold text-slate-800">
+                  <div className="min-w-0">
+                    <p className="break-words font-semibold text-slate-800">
                       {item.quantity}× {item.menuItemName}
                     </p>
                     {item.variant && (
@@ -175,9 +176,9 @@ export default function CheckoutPage() {
                       </p>
                     )}
                   </div>
-                  <p className="font-bold text-slate-800">
+                  <p className="shrink-0 font-bold tabular-nums text-slate-800">
                     {formatCurrency(
-                      quote?.items[index]?.line_total ??
+                      reviewedQuote?.items[index]?.line_total ??
                         item.price * item.quantity,
                     )}
                   </p>
@@ -185,20 +186,28 @@ export default function CheckoutPage() {
               ))}
             </div>
           </section>
-          {quote && (
-            <details className="rounded-2xl border border-slate-100 bg-white p-5 text-sm">
-              <summary className="cursor-pointer font-medium">
+          {reviewedQuote && (
+            <details className="rounded-2xl border border-slate-200 bg-white p-5 text-sm text-slate-800">
+              <summary className="min-h-11 cursor-pointer py-2 font-semibold text-slate-900">
                 Price details
               </summary>
               <div className="mt-3 space-y-2">
                 <p className="flex justify-between">
                   <span>Before tax</span>
-                  <span>{formatCurrency(quote.subtotal)}</span>
+                  <span>{formatCurrency(reviewedQuote.subtotal)}</span>
                 </p>
-                {quote.taxes.map((tax, index) => (
-                  <p key={index} className="flex justify-between gap-3">
-                    <span>{tax.name}</span>
-                    <span>{formatCurrency(tax.amount)}</span>
+                {reviewedQuote.taxes.map((tax) => (
+                  <p
+                    key={`${tax.name}:${tax.rate}`}
+                    className="flex justify-between gap-3"
+                  >
+                    <span className="min-w-0 break-words">
+                      {tax.name}
+                      {tax.rate ? ` (${tax.rate}%)` : ""}
+                    </span>
+                    <span className="shrink-0 tabular-nums">
+                      {formatCurrency(tax.amount)}
+                    </span>
                   </p>
                 ))}
               </div>
@@ -208,8 +217,10 @@ export default function CheckoutPage() {
             <div className="flex gap-3">
               <ShieldCheck className="w-5 h-5 text-emerald-700 shrink-0" />
               <p className="text-sm leading-6 text-emerald-900">
-                {quote?.final_bill_note ||
-                  "Checking current prices and availability…"}
+                {reviewedQuote?.final_bill_note ||
+                  (error
+                    ? "Review the current total before placing your order."
+                    : "Checking current prices and availability…")}
               </p>
             </div>
           </section>
@@ -235,7 +246,7 @@ export default function CheckoutPage() {
                   Reopen room / table code
                 </button>
               ) : (
-                !quote && (
+                !reviewedQuote && (
                   <button
                     className="mt-3 font-semibold underline"
                     onClick={() => setQuoteAttempt((value) => value + 1)}
@@ -252,9 +263,11 @@ export default function CheckoutPage() {
             <div className="flex-1">
               <p className="text-xs text-slate-500">Order total</p>
               <p className="text-xl font-extrabold text-slate-900">
-                {quote && quoteIsCurrent
-                  ? formatCurrency(quote.grand_total)
-                  : "Checking…"}
+                {reviewedQuote
+                  ? formatCurrency(reviewedQuote.grand_total)
+                  : error
+                    ? "Unavailable"
+                    : "Checking…"}
               </p>
             </div>
             <Button
@@ -262,12 +275,11 @@ export default function CheckoutPage() {
               loading={loading}
               disabled={
                 loading ||
-                !quote ||
-                !quoteIsCurrent ||
+                !reviewedQuote ||
                 !session ||
                 session.status !== "OPEN"
               }
-              className="min-h-12 px-6 bg-emerald-600 hover:bg-emerald-700"
+              className="min-h-12 px-6 bg-emerald-700 hover:bg-emerald-800"
             >
               <CheckCircle2 className="w-5 h-5 mr-2" />
               Place order
