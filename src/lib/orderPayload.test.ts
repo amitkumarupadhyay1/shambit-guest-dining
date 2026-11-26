@@ -3,6 +3,7 @@ import { useCartStore } from "@/stores/useCartStore";
 import { useSessionStore } from "@/stores/useSessionStore";
 import { cartEntryKey, orderPayload, pendingOrderKey } from "./orderPayload";
 import { api, GuestApiError } from "./api";
+import { openDiningCheckoutSession } from "./checkoutSession";
 import type { MenuItem, ScanResponse } from "@/types";
 const dish = {
   id: 7,
@@ -21,6 +22,23 @@ beforeEach(() => {
   vi.restoreAllMocks();
 });
 describe("guest order selections", () => {
+  it("opens a fresh table check before reviewing totals and reuses it on retry", async () => {
+    const active = { id: 33, status: "OPEN" } as const;
+    const status = vi.spyOn(api, "getSessionStatus")
+      .mockRejectedValueOnce(new GuestApiError("Session unavailable", 404))
+      .mockResolvedValue({ session: active as Awaited<ReturnType<typeof api.getSessionStatus>>["session"] });
+    const start = vi.spyOn(api, "startSession").mockResolvedValue({
+      detail: "Opened", session_id: active.id, guest_token: "bound-token",
+    });
+    const saveToken = vi.fn();
+    const input = { token: "table-token", name: "Guest", phone: "9876543210", saveToken };
+    await expect(openDiningCheckoutSession(input)).resolves.toEqual(active);
+    expect(saveToken).toHaveBeenCalledWith("bound-token");
+    await expect(openDiningCheckoutSession({ ...input, token: "bound-token" })).resolves.toEqual(active);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(status).toHaveBeenCalledTimes(3);
+  });
+
   it("keeps distinct portions and extras separate, then edits just that row", () => {
     const cart = useCartStore.getState();
     cart.addItem(dish, 1, regular);

@@ -73,11 +73,13 @@ export default function RegisterPage() {
     return (
       <div className="min-h-screen bg-slate-900 p-6 flex items-center justify-center text-center text-slate-50">
         <div className="max-w-sm rounded-3xl border border-slate-700 bg-slate-800/50 p-8">
-          <h1 className="text-2xl font-bold mb-3">This table is in use</h1>
-          <p className="text-slate-400">
-            Please ask a team member for help if you need to join the current
-            order.
+          <h1 className="text-2xl font-bold mb-3">Table {table.number} is Active</h1>
+          <p className="text-slate-400 mb-6">
+            An order is already in progress for this table. You can explore the menu and add items to the table order.
           </p>
+          <Button onClick={() => router.push("/menu")} className="w-full">
+            Browse Menu & Order
+          </Button>
         </div>
       </div>
     );

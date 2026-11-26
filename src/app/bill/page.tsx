@@ -2,13 +2,12 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { useQuery } from "@tanstack/react-query";
-import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft, Download } from "lucide-react";
 import { api, GuestApiError } from "@/lib/api";
 import { formatCurrency, getErrorMessage } from "@/lib/utils";
 import { useSessionStore } from "@/stores/useSessionStore";
-import type { BillSummary } from "@/types";
+import { BillPayments } from "./BillPayments";
 
 const documentTitles: Record<string, string> = {
   TAX_INVOICE: "Tax invoice",
@@ -40,111 +39,6 @@ function AmountRow({
       <dt className="min-w-0 break-words">{label}</dt>
       <dd className="shrink-0 tabular-nums">{formatCurrency(amount)}</dd>
     </div>
-  );
-}
-
-function BillPayments({
-  bill,
-  isRoom,
-}: {
-  bill: BillSummary;
-  isRoom: boolean;
-}) {
-  const { payment_settings: settings, upi_payment: upi } = bill;
-  const [copiedId, setCopiedId] = useState("");
-  const [copyFailed, setCopyFailed] = useState(false);
-  const settled = bill.status === "PAID" || bill.status === "CLOSED";
-
-  if (settled || Number(bill.balance_due) <= 0) return null;
-
-  return (
-    <section
-      aria-labelledby="payment-heading"
-      className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6"
-    >
-      <h2 id="payment-heading" className="text-lg font-semibold text-slate-950">
-        Payment
-      </h2>
-      {isRoom ? (
-        <p className="mt-2 text-sm text-slate-700">
-          Settle this bill with the hotel.
-        </p>
-      ) : (
-        <div className="mt-3 space-y-4 text-sm text-slate-700">
-          {settings.accept_cash && (
-            <p>
-              <strong className="text-slate-950">Cash</strong> · Pay with staff
-              or at the counter.
-            </p>
-          )}
-          {settings.accept_card && (
-            <p>
-              <strong className="text-slate-950">Card</strong> · Ask staff for
-              the card terminal.
-            </p>
-          )}
-          {settings.accept_upi && !bill.is_finalized && (
-            <p>Direct UPI is available once staff issues the bill.</p>
-          )}
-          {upi?.uri.startsWith("upi://pay?") && (
-            <div className="grid gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:grid-cols-[auto_1fr] sm:items-center sm:p-4">
-              <Image
-                unoptimized
-                src={upi.qr}
-                width={144}
-                height={144}
-                className="rounded border border-slate-200 bg-white"
-                alt="Scan to pay the current balance using UPI"
-              />
-              <div className="min-w-0 space-y-2">
-                <h3 className="font-semibold text-slate-950">Direct UPI</h3>
-                {settings.upi_merchant_name && (
-                  <p className="break-words">{settings.upi_merchant_name}</p>
-                )}
-                <p className="break-all font-medium text-slate-900">
-                  {settings.upi_id}
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  <a
-                    href={upi.uri}
-                    className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-3 font-semibold text-white hover:bg-slate-700"
-                  >
-                    Open UPI app
-                  </a>
-                  <button
-                    type="button"
-                    className={buttonClass}
-                    onClick={async () => {
-                      setCopyFailed(false);
-                      try {
-                        await navigator.clipboard.writeText(settings.upi_id);
-                        setCopiedId(settings.upi_id);
-                      } catch {
-                        setCopyFailed(true);
-                      }
-                    }}
-                  >
-                    Copy UPI ID
-                  </button>
-                </div>
-                <p role="status" className="text-xs">
-                  {copyFailed
-                    ? "Select the UPI ID above to copy it."
-                    : copiedId === settings.upi_id
-                      ? "UPI ID copied. Staff will confirm payment."
-                      : "Staff will confirm payment."}
-                </p>
-              </div>
-            </div>
-          )}
-          {!settings.accept_cash &&
-            !settings.accept_card &&
-            !settings.accept_upi && (
-              <p>Ask staff which payment methods are available.</p>
-            )}
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -442,7 +336,12 @@ export default function BillPage() {
                 </button>
               </div>
             ) : (
-              <BillPayments bill={bill} isRoom={isRoom} />
+              <BillPayments
+                bill={bill}
+                isRoom={isRoom}
+                guestToken={guestToken}
+                refresh={() => query.refetch()}
+              />
             )}
             <Link href="/thank-you" className={buttonClass}>
               Leave feedback

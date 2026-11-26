@@ -25,14 +25,12 @@ export default function ScanPage({
         const data = await api.scan(code);
         if (cancelled) return;
         setFromScan(data, code);
-        // A QR scan begins a new guest journey. Collect the guest details
-        // before showing any menu items.
+        // Direct seamless diner experience: let guests browse the menu immediately!
+        // Phone number and contact details are collected frictionless at checkout.
         router.replace(
           data.context_type === "ROOM_SERVICE"
             ? "/welcome"
-            : data.session
-              ? "/menu"
-              : "/register",
+            : "/menu",
         );
       } catch (err: unknown) {
         if (cancelled) return;

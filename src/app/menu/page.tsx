@@ -461,8 +461,12 @@ export default function MenuPage() {
     contextType,
     session,
     orderingEnabled,
+    canStartSession,
     serviceAvailable,
   } = useSessionStore();
+  const canBuildCart = session
+    ? orderingEnabled
+    : contextType === "DINE_IN" && serviceAvailable && canStartSession;
   const { addItem, getTotalItems, getTotalPrice, getItemQuantity } =
     useCartStore();
 
@@ -613,7 +617,7 @@ export default function MenuPage() {
 
   const handleAddItem = useCallback(
     (item: MenuItem) => {
-      if (!session || !orderingEnabled) {
+      if (!canBuildCart) {
         router.push(session ? "/tracking" : "/register");
         return;
       }
@@ -627,7 +631,7 @@ export default function MenuPage() {
         addItem(item);
       }
     },
-    [addItem, session, orderingEnabled, router],
+    [addItem, canBuildCart, session, router],
   );
 
   const totalItems = getTotalItems();
@@ -1070,7 +1074,7 @@ export default function MenuPage() {
               item={selectedItem}
               onClose={() => setSelectedItem(null)}
               onAddToCart={(item, qty, variant, mods, instructions) => {
-                if (!session || !orderingEnabled) {
+                if (!canBuildCart) {
                   router.push(session ? "/tracking" : "/register");
                   return;
                 }

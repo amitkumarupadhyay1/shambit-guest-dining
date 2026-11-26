@@ -166,6 +166,7 @@ export interface BillSummary {
     upi_merchant_name: string;
   };
   upi_payment: { uri: string; qr: string } | null;
+  requested_payment_method?: string | null;
   status: string;
   created_at: string | null;
 }
