@@ -91,6 +91,38 @@ const SORT_OPTIONS: { key: SortKey; label: string }[] = [
 ];
 
 // ─── Item Detail Bottom Sheet ─────────────────────────────────
+function getGuestSyntheticBasePortion(item: MenuItem): {
+  name: string;
+  price: number;
+} | null {
+  const variants = item.variants ?? [];
+  if (variants.length === 0) return null;
+
+  const rawBase = Number(item.price);
+  if (!Number.isFinite(rawBase) || rawBase <= 0) return null;
+
+  const baseCents = Math.round(rawBase * 100);
+  const matchesExisting = variants.some(
+    (variant) => Math.round(Number(variant.price) * 100) === baseCents,
+  );
+  if (matchesExisting) return null;
+
+  const hasHalfVariant = variants.some((variant) =>
+    /\bhalf\b/i.test(variant.name),
+  );
+  const hasFullVariant = variants.some((variant) =>
+    /\bfull\b/i.test(variant.name),
+  );
+  if (variants.length > 1 && !(hasHalfVariant && !hasFullVariant)) {
+    return null;
+  }
+
+  return {
+    name: hasHalfVariant && !hasFullVariant ? "Full Plate" : "Standard",
+    price: rawBase,
+  };
+}
+
 function ItemDetailSheet({
   item,
   onClose,
@@ -106,10 +138,17 @@ function ItemDetailSheet({
     instructions?: string,
   ) => void;
 }) {
+  const syntheticBase = getGuestSyntheticBasePortion(item);
   const [qty, setQty] = useState(1);
   const [selectedVariant, setSelectedVariant] = useState<
     MenuItemVariant | undefined
-  >(item.variants.length > 0 ? item.variants[0] : undefined);
+  >(() =>
+    syntheticBase
+      ? undefined
+      : item.variants.length > 0
+        ? item.variants[0]
+        : undefined,
+  );
   const [selectedModifiers, setSelectedModifiers] = useState<Set<number>>(
     new Set(),
   );
@@ -229,15 +268,37 @@ function ItemDetailSheet({
           </div>
 
           {/* Variants */}
-          {item.variants.length > 0 && (
+          {(item.variants.length > 0 || syntheticBase) && (
             <div className="mb-6">
               <h3 className="text-sm font-bold text-slate-800 mb-3">
                 Choose Size
               </h3>
               <div className="space-y-2">
+                {syntheticBase && (
+                  <button
+                    key="base-portion"
+                    type="button"
+                    aria-pressed={selectedVariant === undefined}
+                    onClick={() => setSelectedVariant(undefined)}
+                    className={`w-full flex items-center justify-between p-3 rounded-xl border-2 transition-all ${
+                      selectedVariant === undefined
+                        ? "border-emerald-500 bg-emerald-50"
+                        : "border-slate-200 hover:border-slate-300"
+                    }`}
+                  >
+                    <span className="font-medium text-slate-800">
+                      {syntheticBase.name}
+                    </span>
+                    <span className="font-semibold text-slate-700">
+                      {formatCurrency(item.price)}
+                    </span>
+                  </button>
+                )}
                 {item.variants.map((v) => (
                   <button
                     key={v.id}
+                    type="button"
+                    aria-pressed={selectedVariant?.id === v.id}
                     onClick={() => setSelectedVariant(v)}
                     className={`w-full flex items-center justify-between p-3 rounded-xl border-2 transition-all ${
                       selectedVariant?.id === v.id
@@ -400,7 +461,13 @@ function ItemDetailSheet({
 }
 
 // ─── Quantity Stepper (inline on menu card) ───────────────────
-function QuantityStepper({ itemId }: { itemId: number }) {
+function QuantityStepper({
+  itemId,
+  onOpenOptions,
+}: {
+  itemId: number;
+  onOpenOptions?: () => void;
+}) {
   const router = useRouter();
   const custom = useCartStore((s) =>
     s.items.some(
@@ -421,6 +488,10 @@ function QuantityStepper({ itemId }: { itemId: number }) {
       className="flex items-center gap-2 bg-emerald-50 border-2 border-emerald-200 rounded-full p-0.5"
     >
       <button
+        type="button"
+        aria-label={
+          custom ? "Manage item portions in cart" : "Decrease quantity"
+        }
         onClick={(e) => {
           e.stopPropagation();
           if (custom) router.push("/cart");
@@ -434,10 +505,18 @@ function QuantityStepper({ itemId }: { itemId: number }) {
         {qty}
       </span>
       <button
+        type="button"
+        aria-label={
+          custom ? "Choose another portion or add-on" : "Increase quantity"
+        }
         onClick={(e) => {
           e.stopPropagation();
-          if (custom) router.push("/cart");
-          else updateQuantity(itemId, qty + 1);
+          if (custom) {
+            if (onOpenOptions) onOpenOptions();
+            else router.push("/cart");
+          } else {
+            updateQuantity(itemId, qty + 1);
+          }
         }}
         className="w-8 h-8 rounded-full bg-emerald-500 shadow-sm flex items-center justify-center text-white"
       >
@@ -935,7 +1014,10 @@ export default function MenuPage() {
                             onClick={(e) => e.stopPropagation()}
                           >
                             {itemQty > 0 ? (
-                              <QuantityStepper itemId={item.id} />
+                              <QuantityStepper
+                                itemId={item.id}
+                                onOpenOptions={() => handleAddItem(item)}
+                              />
                             ) : (
                               <motion.button
                                 whileTap={{ scale: 0.9 }}
